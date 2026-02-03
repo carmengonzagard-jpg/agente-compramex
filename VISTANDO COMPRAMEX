@@ -1,0 +1,61 @@
+import time
+import pandas as pd
+from datetime import datetime, timedelta
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import Select, WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+def ejecutar_agente():
+    # Configuración de navegador (Chrome)
+    options = webdriver.ChromeOptions()
+    # options.add_argument('--headless') # Descomenta esto para correr en la nube
+    driver = webdriver.Chrome(options=options)
+    wait = WebDriverWait(driver, 15)
+
+    try:
+        driver.get("https://compramex.edomex.gob.mx/compramex/public/catalogosExternos/procedimientsoAdquisitivos.xhtml")
+
+        # 1. Seleccionar ORGANISMOS AUXILIARES (Value '3')
+        # Usamos el input oculto que es el que procesa el cambio
+        select_org = Select(driver.find_element(By.ID, "formulario:slTipoOrganismo_input"))
+        select_org.select_by_value("3")
+        time.sleep(2) # Espera a que carguen las dependencias
+
+        # 2. Seleccionar AÑO 2026
+        # Nota: Asegúrate de que el ID sea formulario:slAnio_input (común en esta web)
+        select_anio = Select(driver.find_element(By.ID, "formulario:slAnio_input"))
+        select_anio.select_by_visible_text("2026")
+
+        # 3. Seleccionar ESTATUS VIGENTE (Value '1' usualmente)
+        select_estatus = Select(driver.find_element(By.ID, "formulario:slEstatus_input"))
+        select_estatus.select_by_visible_text("VIGENTE")
+
+        # 4. Clic en BUSCAR
+        driver.find_element(By.ID, "formulario:btnBuscar").click()
+
+        # 5. Esperar a que el cargador (el div que me pasaste antes j_idt67) desaparezca
+        wait.until(EC.invisibility_of_element_located((By.ID, "j_idt67")))
+
+        # 6. Procesar la tabla
+        wait.until(EC.presence_of_element_located((By.CLASS_NAME, "ui-datatable-tablewrapper")))
+        tabla_html = driver.find_element(By.XPATH, "//div[contains(@id, 'tabla')]//table").get_attribute('outerHTML')
+        
+        df = pd.read_html(tabla_html)[0]
+
+        # 7. Filtrar Fechas (Hoy y Ayer)
+        # Suponiendo que la columna se llama 'Fecha de Publicación'
+        col_fecha = 'Fecha de Publicación' 
+        df[col_fecha] = pd.to_datetime(df[col_fecha], dayfirst=True).dt.date
+        
+        margen_fecha = [datetime.now().date(), (datetime.now() - timedelta(days=1)).date()]
+        df_filtrado = df[df[col_fecha].isin(margen_fecha)]
+
+        if not df_filtrado.empty:
+            archivo = f"Reporte_Compramex_{datetime.now().strftime('%Y%m%d')}.xlsx"
+            df_filtrado.to_excel(archivo, index=False)
+            return archivo
+        return None
+
+    finally:
+        driver.quit()
