@@ -1,0 +1,20 @@
+name: Reporte Diario Compramex
+on:
+  schedule:
+    - cron: '0 14 * * *' # Esto es a las 8:00 AM hora CDMX aproximadamente
+  workflow_dispatch: # Permite que lo corras manualmente cuando quieras
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+      - name: Configurar Python
+        uses: actions/setup-python@v2
+        with:
+          python-version: '3.9'
+      - name: Instalar herramientas
+        run: |
+          pip install selenium pandas openpyxl
+      - name: Ejecutar Agente
+        run: python agente.py
